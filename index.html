@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #0a0a0a; overflow: hidden; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const W = window.innerWidth, H = window.innerHeight
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true })
+renderer.setSize(W, H)
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+renderer.setClearColor(0x0a0a0a, 1)
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+
+const scene = new THREE.Scene()
+scene.fog = new THREE.FogExp2(0x0a0a0a, 0.04)
+
+const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 100)
+camera.position.set(0, 1.2, 8)
+camera.lookAt(0, 0.5, 0)
+
+const pmremGenerator = new THREE.PMREMGenerator(renderer)
+pmremGenerator.compileEquirectangularShader()
+const envScene = new THREE.Scene()
+envScene.background = new THREE.Color(0x0a0a0a)
+const envLight1 = new THREE.DirectionalLight(0x2aff6b, 2)
+envLight1.position.set(1, 1, 1)
+envScene.add(envLight1)
+const envTex = pmremGenerator.fromScene(envScene).texture
+scene.environment = envTex
+
+scene.add(new THREE.AmbientLight(0x002200, 0.8))
+const sun = new THREE.DirectionalLight(0x2aff6b, 3.0)
+sun.position.set(4, 6, 4)
+sun.castShadow = true
+sun.shadow.mapSize.width = 2048
+sun.shadow.mapSize.height = 2048
+scene.add(sun)
+const back = new THREE.DirectionalLight(0x00ffaa, 1.2)
+back.position.set(-3, 2, -5)
+scene.add(back)
+const under = new THREE.DirectionalLight(0x003300, 0.6)
+under.position.set(0, -4, 2)
+scene.add(under)
+const pt1 = new THREE.PointLight(0x2aff6b, 2.5, 15)
+pt1.position.set(3, 4, 3)
+scene.add(pt1)
+const pt2 = new THREE.PointLight(0x00ff88, 1.5, 12)
+pt2.position.set(-3, 1, 4)
+scene.add(pt2)
+const pt3 = new THREE.PointLight(0xffffff, 0.8, 10)
+pt3.position.set(0, 6, 0)
+scene.add(pt3)
+
+const glass = new THREE.MeshPhysicalMaterial({
+  color: 0xccffee, metalness: 0.0, roughness: 0.0,
+  transmission: 0.96, thickness: 2.5, transparent: true, opacity: 0.22,
+  side: THREE.DoubleSide, clearcoat: 1.0, clearcoatRoughness: 0.0,
+  ior: 1.7, reflectivity: 1.0, envMapIntensity: 3.0,
+  attenuationColor: new THREE.Color(0x88ffbb), attenuationDistance: 1.5,
+})
+const glassInner = new THREE.MeshPhysicalMaterial({
+  color: 0xaaffcc, metalness: 0.0, roughness: 0.0,
+  transmission: 0.93, thickness: 1.5, transparent: true, opacity: 0.15,
+  side: THREE.BackSide, clearcoat: 1.0, clearcoatRoughness: 0.0,
+  ior: 1.6, reflectivity: 0.95, envMapIntensity: 2.0,
+})
+const greenMetal = new THREE.MeshPhysicalMaterial({
+  color: 0x2aff6b, metalness: 1.0, roughness: 0.08,
+  clearcoat: 1.0, clearcoatRoughness: 0.0,
+  envMapIntensity: 2.0, reflectivity: 1.0,
+})
+const darkMetal = new THREE.MeshPhysicalMaterial({
+  color: 0x1aaa48, metalness: 1.0, roughness: 0.12,
+  clearcoat: 0.8, envMapIntensity: 1.5,
+})
+
+const group = new THREE.Group()
+scene.add(group)
+
+const pts = [
+  new THREE.Vector2(0.0, 0.0),
+  new THREE.Vector2(0.42, 0.0),
+  new THREE.Vector2(0.55, 0.15),
+  new THREE.Vector2(0.72, 0.45),
+  new THREE.Vector2(0.88, 0.85),
+  new THREE.Vector2(1.02, 1.3),
+  new THREE.Vector2(1.15, 1.75),
+  new THREE.Vector2(1.22, 2.1),
+  new THREE.Vector2(1.18, 2.4),
+  new THREE.Vector2(1.05, 2.65),
+  new THREE.Vector2(0.88, 2.82),
+  new THREE.Vector2(0.82, 2.88),
+]
+group.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 80), glass))
+const iPts = pts.map((p, i) => i === 0 ? new THREE.Vector2(0, 0.04) : new THREE.Vector2(p.x * 0.91, p.y))
+group.add(new THREE.Mesh(new THREE.LatheGeometry(iPts, 80), glassInner))
+const rim = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.028, 12, 80), greenMetal)
+rim.position.y = 2.88
+group.add(rim)
+const rim2 = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.018, 8, 80), glass)
+rim2.position.y = 2.78
+group.add(rim2)
+
+const addHandle = (side) => {
+  const s = side === 'l' ? -1 : 1
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(s * 0.83, 0.95, 0.0),
+    new THREE.Vector3(s * 1.4, 1.05, 0.15 * s),
+    new THREE.Vector3(s * 1.72, 1.4, 0.1 * s),
+    new THREE.Vector3(s * 1.78, 1.85, 0.0),
+    new THREE.Vector3(s * 1.72, 2.3, -0.1 * s),
+    new THREE.Vector3(s * 1.4, 2.6, -0.05 * s),
+    new THREE.Vector3(s * 0.86, 2.72, 0.0),
+  ])
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.065, 10, false), glass))
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.038, 8, false), glassInner))
+  const sGeo = new THREE.SphereGeometry(0.072, 14, 14)
+  const s1 = new THREE.Mesh(sGeo, greenMetal)
+  s1.position.set(s * 0.83, 0.95, 0)
+  group.add(s1)
+  const s2 = new THREE.Mesh(sGeo, greenMetal)
+  s2.position.set(s * 0.86, 2.72, 0)
+  group.add(s2)
+  const jewGeo = new THREE.OctahedronGeometry(0.1, 0)
+  const jMat = new THREE.MeshPhysicalMaterial({
+    color: 0x2aff6b, metalness: 0.0, roughness: 0.0,
+    transmission: 0.85, transparent: true, opacity: 0.5,
+    clearcoat: 1.0, ior: 2.0, envMapIntensity: 4.0,
+  })
+  const jewel = new THREE.Mesh(jewGeo, jMat)
+  jewel.position.set(s * 1.78, 1.85, 0)
+  jewel.rotation.z = Math.PI / 4
+  group.add(jewel)
+}
+addHandle('l')
+addHandle('r')
+
+const stemPts = [
+  new THREE.Vector2(0.44, 0.0),
+  new THREE.Vector2(0.38, 0.08),
+  new THREE.Vector2(0.26, 0.22),
+  new THREE.Vector2(0.16, 0.38),
+  new THREE.Vector2(0.12, 0.52),
+  new THREE.Vector2(0.14, 0.66),
+  new THREE.Vector2(0.22, 0.78),
+  new THREE.Vector2(0.38, 0.88),
+  new THREE.Vector2(0.44, 0.94),
+]
+const stem = new THREE.Mesh(new THREE.LatheGeometry(stemPts, 48), glass)
+stem.position.y = -1.02
+group.add(stem)
+const stemInner = new THREE.Mesh(new THREE.LatheGeometry(stemPts.map(p => new THREE.Vector2(p.x * 0.85, p.y)), 48), glassInner)
+stemInner.position.y = -1.02
+group.add(stemInner)
+const knot = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 8, 32), greenMetal)
+knot.position.y = -0.5
+group.add(knot)
+
+const base1 = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.12, 0.16, 48), darkMetal)
+base1.position.y = -1.9
+group.add(base1)
+const bRing1 = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.04, 8, 48), glass)
+bRing1.position.y = -1.9
+group.add(bRing1)
+const base2 = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.28, 0.1, 48), greenMetal)
+base2.position.y = -2.08
+group.add(base2)
+const base3 = new THREE.Mesh(new THREE.CylinderGeometry(1.24, 1.24, 0.08, 48), darkMetal)
+base3.position.y = -2.22
+group.add(base3)
+const baseFace = new THREE.Mesh(new THREE.CircleGeometry(1.24, 48), darkMetal)
+baseFace.rotation.x = -Math.PI / 2
+baseFace.position.y = -2.26
+group.add(baseFace)
+
+const starShape = new THREE.Shape()
+for (let i = 0; i < 10; i++) {
+  const a = (i * Math.PI) / 5 - Math.PI / 2
+  const r = i % 2 === 0 ? 0.32 : 0.14
+  if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+  else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+}
+starShape.closePath()
+const star = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape, { depth: 0.1, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025 }), greenMetal)
+star.position.set(0, 3.08, 0)
+star.rotation.x = Math.PI / 2
+group.add(star)
+
+const haloMat = new THREE.MeshPhysicalMaterial({ color: 0x2aff6b, metalness: 0, roughness: 0, transmission: 0.8, transparent: true, opacity: 0.4, clearcoat: 1, ior: 1.5, envMapIntensity: 3 })
+const halo = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.015, 6, 32), haloMat)
+halo.position.y = 3.08
+group.add(halo)
+
+const crystalMat = new THREE.MeshPhysicalMaterial({ color: 0x88ffcc, metalness: 0.0, roughness: 0.0, transmission: 0.88, transparent: true, opacity: 0.18, clearcoat: 1.0, ior: 2.1, envMapIntensity: 5.0, side: THREE.DoubleSide })
+const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 1), crystalMat)
+crystal.position.y = 1.5
+group.add(crystal)
+const crystal2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35, 0), crystalMat)
+crystal2.position.y = 2.2
+group.add(crystal2)
+
+const pGeo = new THREE.BufferGeometry()
+const pN = 120
+const pPos = new Float32Array(pN * 3)
+const pSpeeds = []
+for (let i = 0; i < pN; i++) {
+  const r = 1.5 + Math.random() * 3.5
+  const theta = Math.random() * Math.PI * 2
+  const phi = Math.random() * Math.PI
+  pPos[i*3] = r * Math.sin(phi) * Math.cos(theta)
+  pPos[i*3+1] = (Math.random() - 0.3) * 5
+  pPos[i*3+2] = r * Math.sin(phi) * Math.sin(theta)
+  pSpeeds.push(0.002 + Math.random() * 0.006)
+}
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3))
+const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0x2aff6b, size: 0.055, transparent: true, opacity: 0.7, sizeAttenuation: true }))
+scene.add(particles)
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshPhysicalMaterial({ color: 0x0a0a0a, metalness: 0.9, roughness: 0.1, transparent: true, opacity: 0.6 }))
+ground.rotation.x = -Math.PI / 2
+ground.position.y = -2.35
+ground.receiveShadow = true
+scene.add(ground)
+
+const grid = new THREE.GridHelper(14, 20, 0x1a8c3a, 0x0d3d1a)
+grid.position.y = -2.34
+grid.material.transparent = true
+grid.material.opacity = 0.3
+scene.add(grid)
+
+group.position.y = 0.3
+
+let t = 0
+function animate() {
+  requestAnimationFrame(animate)
+  t += 0.006
+  group.rotation.y = t * 1.1
+  group.position.y = 0.3 + Math.sin(t * 0.7) * 0.1
+  crystal.rotation.y = -t * 2.2
+  crystal.rotation.x = t * 0.8
+  crystal2.rotation.y = t * 1.8
+  crystal2.rotation.z = t * 0.6
+  halo.rotation.z = t * 0.5
+  pt1.intensity = 2.0 + Math.sin(t * 1.8) * 0.8
+  pt2.intensity = 1.2 + Math.cos(t * 2.2) * 0.5
+  pt3.intensity = 0.6 + Math.sin(t * 1.2) * 0.3
+  const pos = pGeo.attributes.position.array
+  for (let i = 0; i < pN; i++) {
+    pos[i*3+1] += pSpeeds[i]
+    if (pos[i*3+1] > 3.5) pos[i*3+1] = -2.5
+  }
+  pGeo.attributes.position.needsUpdate = true
+  particles.rotation.y = t * 0.08
+  renderer.render(scene, camera)
+}
+animate()
+
+window.addEventListener('resize', () => {
+  const W = window.innerWidth, H = window.innerHeight
+  camera.aspect = W / H
+  camera.updateProjectionMatrix()
+  renderer.setSize(W, H)
+})
+</script>
+</body>
+</html>
